@@ -7,10 +7,10 @@ import { projectGesture, resolveGestureDirection } from '../utils/gridGesture.js
 
 import { palette } from '../theme/palette.js';
 
-function resolveGridMetrics(width, rowCount, colCount, maxHeight) {
+function resolveGridMetrics(width, rowCount, colCount, maxHeight, largeLetters = false) {
   const largerSide = Math.max(rowCount, colCount);
-  const horizontalPadding = largerSide >= 11 ? 10 : 14;
-  const gap = largerSide >= 9 ? 4 : 5;
+  const horizontalPadding = largeLetters ? 6 : largerSide >= 11 ? 10 : 14;
+  const gap = largeLetters ? 3 : largerSide >= 9 ? 4 : 5;
   const usableWidth = Math.min(width - 36, 420) - horizontalPadding * 2;
   const cellSizeByWidth = Math.floor((usableWidth - gap * (colCount - 1)) / colCount);
 
@@ -21,6 +21,11 @@ function resolveGridMetrics(width, rowCount, colCount, maxHeight) {
     cellSize = Math.min(cellSizeByWidth, cellSizeByHeight);
   }
   cellSize = Math.max(cellSize, 20);
+  // All difficulties use the Easy (5 x 6) grid as their font-size reference.
+  const easyWidth = Math.min(width - 36, 420) - 28;
+  const easyCellByWidth = Math.floor((easyWidth - 20) / 5);
+  const easyCellByHeight = maxHeight > 0 ? Math.floor((maxHeight - 53) / 6) : easyCellByWidth;
+  const easyLetterSize = Math.max(13, Math.floor(Math.max(20, Math.min(easyCellByWidth, easyCellByHeight)) * 0.5));
 
   return {
     cellSize,
@@ -28,7 +33,7 @@ function resolveGridMetrics(width, rowCount, colCount, maxHeight) {
     horizontalPadding,
     boardWidth: cellSize * colCount + gap * (colCount - 1),
     boardHeight: cellSize * rowCount + gap * (rowCount - 1),
-    letterSize: Math.max(13, Math.floor(cellSize * 0.5)),
+    letterSize: Math.max(13, Math.min(easyLetterSize, Math.floor(cellSize * 0.8))),
   };
 }
 
@@ -152,11 +157,12 @@ function WordSearchGrid({
   onSelectionCancel,
   disabled,
   maxHeight,
+  largeLetters = false,
 }) {
   const { width } = useWindowDimensions();
   const rowCount = grid.length;
   const colCount = grid[0]?.length ?? 0;
-  const metrics = resolveGridMetrics(width, rowCount, colCount, maxHeight);
+  const metrics = resolveGridMetrics(width, rowCount, colCount, maxHeight, largeLetters);
   const metricsRef = useRef(metrics);
   metricsRef.current = metrics;
 
@@ -433,6 +439,7 @@ export default memo(WordSearchGrid, (prev, next) => {
     prev.onSelectionCancel === next.onSelectionCancel &&
     prev.letterShadow === next.letterShadow &&
     prev.maxHeight === next.maxHeight &&
+    prev.largeLetters === next.largeLetters &&
     prev.onSelectionStart === next.onSelectionStart &&
     prev.onSelectionMove === next.onSelectionMove &&
     prev.onSelectionEnd === next.onSelectionEnd &&

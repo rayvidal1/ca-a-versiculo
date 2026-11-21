@@ -40,8 +40,11 @@ function pickRandom(list) {
 
 
 export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onOpenSettings, onVersePlayed }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const [contentHeight, setContentHeight] = useState(null);
+  const verseCardLimit = Math.max(128, Math.min(320, ((contentHeight ?? height - 220) - 48) * 0.38));
   const confettiRef = useRef(null);
+  const [boardHeight, setBoardHeight] = useState(null);
 
   const midpointShownRef = useRef(false);
   const [activePhrase, setActivePhrase] = useState(null);
@@ -55,6 +58,7 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
     isFirst: isTutorial && tutorialRound === 1,
   }));
   const activeGameOptions = round.options;
+  const largeGridLetters = !isTutorial && (modeId === 'medio' || modeId === 'dificil');
   const hasModeInitializedRef = useRef(false);
   const [currentVerse, setCurrentVerse] = useState(() =>
     getInitialVerse(isTutorial ? getTutorialOptions(tutorialRound) : getVerseHuntModeConfig(modeId).gameOptions)
@@ -208,25 +212,28 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
   }
 
   return (
-    <ImageBackground source={BG} style={styles.screen} resizeMode="cover" onTouchStart={() => setOnboardingDismissed(true)}>
+    <ImageBackground source={BG} style={[styles.screen, height < 640 && styles.compactScreen]} resizeMode="cover" onTouchStart={() => setOnboardingDismissed(true)}>
       {/* Conteúdo do jogo — oculto durante loading/erro */}
       {!isLoading && !error && (
         <>
-          <View style={styles.content}>
+          <View style={styles.content} onLayout={({ nativeEvent }) => setContentHeight(nativeEvent.layout.height)}>
             <Animated.View style={[styles.verseCardWrapper, { opacity: originalCardOpacity }]}>
               <VerseCard
+                key={verse.id}
+                maxHeight={verseCardLimit}
                 reference={verse.reference}
                 tokens={verse.tokens}
                 foundWordSet={foundWordSet}
                 wordStyleMap={wordStyleMap}
                 lastFoundWord={lastFoundWord}
-                hintWord={guideActive ? placements[0]?.word : hintWord}
-                onHint={handleHint}
                 isComplete={isComplete}
               />
             </Animated.View>
-            <Animated.View style={[styles.boardArea, { opacity: boardOpacity, transform: [{ translateY: boardTranslateY }] }]}>
-              <View style={styles.boardCard}>
+            <Animated.View
+              onLayout={({ nativeEvent }) => setBoardHeight(nativeEvent.layout.height)}
+              style={[styles.boardArea, { opacity: boardOpacity, transform: [{ translateY: boardTranslateY }] }]}
+            >
+              <View style={[styles.boardCard, largeGridLetters && styles.expandedBoardCard]}>
                 <WordSearchGrid
                   grid={grid}
                   foundPlacements={foundPlacements}
@@ -244,10 +251,17 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
                   onSelectionEnd={handleSelectionEnd}
                   onSelectionCancel={handleSelectionCancel}
                   disabled={isComplete}
+                  maxHeight={boardHeight ? Math.max(1, boardHeight - (largeGridLetters ? 8 : 28)) : undefined}
+                  largeLetters={largeGridLetters}
                 />
               </View>
             </Animated.View>
           </View>
+          {!isComplete && (
+            <View style={styles.gridAdFooter}>
+              <FinalRevealAdBanner compact />
+            </View>
+          )}
           {isComplete && (
             <Animated.View
               style={[styles.completionOverlay, {
@@ -256,13 +270,12 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
               }]}
             >
               <VerseCard
+                maxHeight={verseCardLimit}
                 reference={verse.reference}
                 tokens={verse.tokens}
                 foundWordSet={foundWordSet}
                 wordStyleMap={wordStyleMap}
                 lastFoundWord={lastFoundWord}
-                hintWord={null}
-                onHint={null}
                 isComplete={isComplete}
               />
               <FinalRevealAdBanner />
@@ -310,9 +323,22 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
           onPress={onOpenSettings}
           accessibilityRole="button"
           accessibilityLabel="Configurações"
+          hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
           activeOpacity={0.7}
         >
           <Text style={styles.settingsIcon}>⚙️</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.settingsButton}
+          onPress={handleHint}
+          disabled={isLoading || !!error || isComplete}
+          accessibilityRole="button"
+          accessibilityLabel="Dica do versículo"
+          accessibilityState={{ disabled: isLoading || !!error || isComplete }}
+          hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.settingsIcon}>📖</Text>
         </TouchableOpacity>
       </View>
 
@@ -321,6 +347,17 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
         <View style={styles.stateOverlay}>
           <ActivityIndicator size="large" color="rgba(255,255,255,0.9)" />
           <Text style={styles.stateLabel}>Preparando grade…</Text>
+          {isAdvancing && (
+            <TouchableOpacity
+              disabled
+              accessibilityRole="button"
+              accessibilityLabel="Próximo versículo"
+              accessibilityState={{ disabled: true }}
+              style={[styles.completionNextButton, styles.nextButtonDisabled, { alignSelf: 'stretch' }]}
+            >
+              <Text style={styles.completionNextButtonText}>Próximo</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -360,12 +397,20 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     gap: 8,
-    paddingTop: 76,
+    paddingTop: 40,
+  },
+  compactScreen: {
+    paddingBottom: 56,
   },
   boardArea: {
-    flex: 5,
+    flex: 6,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  gridAdFooter: {
+    flexShrink: 0,
+    alignItems: 'center',
+    paddingTop: 12,
   },
   boardCard: {
     alignSelf: 'center',
@@ -374,6 +419,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
     paddingHorizontal: 10,
+  },
+  expandedBoardCard: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 2,
+    paddingTop: 4,
+    paddingBottom: 4,
   },
   completionNextButton: {
     marginTop: 14,
@@ -417,17 +468,17 @@ const styles = StyleSheet.create({
   },
   topBar: {
     position: 'absolute',
-    top: 36,
+    top: 28,
     left: 16,
     right: 16,
     flexDirection: 'row',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
   settingsButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
+    width: 31,
+    height: 31,
+    borderRadius: 13,
     backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1.2,
     borderColor: 'rgba(255,255,255,0.5)',
@@ -435,11 +486,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   settingsIcon: {
-    fontSize: 27,
+    fontSize: 18.9,
     color: '#FFFFFF',
   },
   verseCardWrapper: {
-    flex: 3,
+    flexShrink: 0,
   },
   stateOverlay: {
     ...StyleSheet.absoluteFillObject,

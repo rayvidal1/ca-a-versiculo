@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import Svg, { Path } from 'react-native-svg';
 
@@ -42,10 +42,25 @@ export default function VerseCard({
   foundWordSet,
   wordStyleMap,
   lastFoundWord,
-  hintWord,
-  onHint,
   isComplete,
+  maxHeight,
 }) {
+  const { height: screenHeight } = useWindowDimensions();
+  const cardLimit = maxHeight ?? Math.min(320, screenHeight * 0.38);
+  const [headerHeight, setHeaderHeight] = useState(22);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const scrollRef = useRef(null);
+  const bodyLimit = Math.max(28, cardLimit - 34 - 28 - headerHeight - 6);
+  const canScroll = contentHeight > bodyLimit + 1;
+  const textLimit = Math.max(28, bodyLimit - (canScroll ? 18 : 0));
+  const hasMore = contentHeight > viewportHeight + scrollOffset + 2;
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setScrollOffset(0);
+    setContentHeight(0);
+  }, [reference]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const { width: w, height: h } = size;
   // One closed outline: broad page curves, a soft top dip and a rounded lower spine.
@@ -73,7 +88,7 @@ export default function VerseCard({
   }
 
   return (
-    <View style={styles.cardShell}>
+    <View style={[styles.cardShell, { maxHeight: cardLimit }]}>
       <View style={styles.card} onLayout={handleLayout}>
         {outline !== '' && (
           <Svg pointerEvents="none" accessible={false} width={w} height={h} style={StyleSheet.absoluteFill}>
@@ -82,17 +97,21 @@ export default function VerseCard({
           </Svg>
         )}
         <View style={styles.cardTint}>
-          <View style={styles.header}>
+          <View style={styles.header} onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
             <Text style={styles.reference}>{reference}</Text>
-            <View style={styles.headerButtons}>
-              {!isComplete && (
-                <Pressable style={styles.hintButton} onPress={onHint}>
-                  <Text style={styles.hintButtonText}>📖</Text>
-                </Pressable>
-              )}
-            </View>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+          <ScrollView
+            ref={scrollRef}
+            style={[styles.verseScroll, { maxHeight: textLimit }]}
+            contentContainerStyle={styles.verseScrollContent}
+            showsVerticalScrollIndicator
+            persistentScrollbar
+            bounces={false}
+            onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}
+            onContentSizeChange={(_, height) => setContentHeight(height)}
+            onScroll={({ nativeEvent }) => setScrollOffset(nativeEvent.contentOffset.y)}
+            scrollEventThrottle={32}
+          >
           <Text style={styles.verse}>
             {tokens.map((token) => {
               if (!token.isTarget) {
@@ -126,6 +145,9 @@ export default function VerseCard({
             })}
           </Text>
           </ScrollView>
+          {canScroll && (
+            <Text style={styles.scrollHint}>{hasMore ? 'Deslize para ler mais \u2193' : 'Deslize para reler \u2191'}</Text>
+          )}
         </View>
       </View>
     </View>
@@ -134,8 +156,6 @@ export default function VerseCard({
 
 const styles = StyleSheet.create({
   cardShell: {
-    maxHeight: '100%',
-    flexShrink: 1,
     ...shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -144,44 +164,40 @@ const styles = StyleSheet.create({
   },
   card: {
     position: 'relative',
-    flexShrink: 1,
   },
   cardTint: {
     paddingHorizontal: 18,
     paddingTop: 34,
     paddingBottom: 28,
-    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 6,
     gap: 12,
   },
   reference: {
-    fontSize: 20,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '700',
     color: palette.text,
     flex: 1,
   },
-  headerButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  verseScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
-  hintButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
-    backgroundColor: 'rgba(228, 241, 233, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.34)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  verseScrollContent: {
+    paddingTop: 2,
+    paddingBottom: 4,
+    paddingRight: 6,
   },
-  hintButtonText: {
-    fontSize: 16,
+  scrollHint: {
+    fontSize: 11,
+    lineHeight: 18,
+    color: palette.textMuted,
+    textAlign: 'right',
   },
   verse: {
     fontSize: 18,

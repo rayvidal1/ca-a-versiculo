@@ -11,7 +11,7 @@ const AD_UNIT_ID = IS_DEV
   ? TestIds.BANNER
   : (process.env.EXPO_PUBLIC_BIBLU_BANNER_UNIT_ID ?? '');
 
-export default function FinalRevealAdBanner() {
+export default function FinalRevealAdBanner({ compact = false }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -19,9 +19,10 @@ export default function FinalRevealAdBanner() {
   if (failed) return null;
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, compact && styles.compactWrapper]}>
       <Text style={styles.label}>Publicidade</Text>
-      <View style={[styles.bannerContainer, !loaded && styles.bannerHidden]}>
+      <View style={[styles.bannerContainer, compact && styles.compactBanner,
+        !loaded && (compact ? styles.compactBannerHidden : styles.bannerHidden)]}>
         <BannerAd
           unitId={AD_UNIT_ID}
           size={BannerAdSize.BANNER}
@@ -47,6 +48,19 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 6,
     fontWeight: '500',
+  },
+  compactWrapper: {
+    marginTop: 8,
+    marginBottom: 0,
+  },
+  compactBanner: {
+    borderWidth: 0,
+    borderRadius: 0,
+    padding: 0,
+  },
+  compactBannerHidden: {
+    opacity: 0,
+    height: 50,
   },
   bannerContainer: {
     borderWidth: 1,

@@ -10,7 +10,7 @@ const verses = require('../src/data/verses.json');
 const sources = new Map();
 
 // Execute the real modules and hooks; native UI/audio/storage are replaced in memory.
-function harness({ verseData = verses } = {}) {
+function harness({ verseData = verses, dimensions = { width: 390, height: 844 } } = {}) {
   const slots = [], effects = [], timers = [], cache = new Map();
   let cursor = 0, dirty = false, renderFn, output;
   const stats = { victories: 0, successes: 0, haptics: 0, versePicks: 0, stateUpdates: 0, animations: [] };
@@ -57,7 +57,7 @@ function harness({ verseData = verses } = {}) {
     },
     Easing: { out: () => {}, inOut: () => {}, cubic() {}, quad() {}, ease() {} },
     StyleSheet: { create: (v) => v, absoluteFillObject: {} },
-    useWindowDimensions: () => ({ width: 390, height: 844 }),
+    useWindowDimensions: () => dimensions,
   };
   function load(file) {
     file = path.resolve(root, file);
@@ -132,12 +132,12 @@ function harness({ verseData = verses } = {}) {
   };
 }
 
-function find(tree, type) {
+function find(tree, type, predicate = () => true) {
   if (!tree || typeof tree !== 'object') return null;
-  if (tree.type === type) return tree.props;
+  if (tree.type === type && predicate(tree.props)) return tree.props;
   const children = tree.props?.children;
   for (const child of Array.isArray(children) ? children.flat(Infinity) : [children]) {
-    const match = find(child, type); if (match) return match;
+    const match = find(child, type, predicate); if (match) return match;
   }
   return null;
 }
@@ -323,10 +323,11 @@ test('manual and guide completion count once and wait for Next without automatic
     next.onPress();
     next.onPress();
     assert.equal(h.stats.versePicks, picks + 1, 'double tap advances only once');
-    const pressed = find(h.renderPending(), 'TouchableOpacity');
-    assert.equal(pressed.disabled, true, 'acknowledge the click before generating the next grid');
+    const pressed = find(h.renderPending(), 'TouchableOpacity', (props) => props.disabled && props.accessibilityLabel === 'Pr\u00f3ximo vers\u00edculo');
+    assert.equal(pressed.disabled, true);
     assert.equal(pressed.accessibilityState.disabled, true);
-    assert.equal(pressed.style.at(-1).backgroundColor, '#A3A3A3');
+    assert.equal(pressed.style[1].backgroundColor, '#A3A3A3');
+    assert.equal(find(h.renderPending(), 'VerseCard'), null, 'old marked verse must be hidden before effects run');
     tree = h.flush();
     assert.notEqual(find(tree, 'WordSearchGrid').grid, originalGrid);
     assert.equal(count, 1);
@@ -336,6 +337,27 @@ test('manual and guide completion count once and wait for Next without automatic
     h.unmount();
     assert.equal(h.pending(), 0, 'timers must be cancelled on exit');
   }
+});
+
+test('new verse enters loading synchronously without exposing the old completion state', () => {
+  const h = harness();
+  const { useVerseHuntGame } = h.load('src/hooks/useVerseHuntGame.js');
+  let current = verses[0];
+  const options = { rows: 6, cols: 6, minWordLength: 3, targetWordCount: 3 };
+  let game = h.mount(() => useVerseHuntGame(current, options));
+  game.placements.forEach((placement) => game.addFoundPlacement(placement));
+  game = h.flush();
+  assert.equal(game.isComplete, true);
+  current = verses[1];
+  const pending = h.renderPending();
+  assert.equal(pending.isLoading, true);
+  assert.equal(pending.isComplete, false);
+  game = h.flush();
+  assert.equal(game.isLoading, false);
+  assert.equal(game.verse.id, current.id);
+  assert.equal(game.foundPlacements.length, 0);
+  assert.equal(game.foundWordSet.size, 0);
+  h.unmount();
 });
 
 test('drag is continuous, retraces, clamps outside the board and never sets React state on move', () => {
@@ -440,4 +462,77 @@ test('actual card has no New button and onboarding dismisses without blocking se
   assert.equal(started, 1);
   assert.equal(JSON.stringify(tree).includes(instruction), false);
   gridHarness.unmount();
+});
+
+test('verse card fits short content and exposes the end of long content by scrolling', () => {
+  for (const height of [568, 700, 844]) {
+    for (const long of [false, true]) {
+      const h = harness({ dimensions: { width: 360, height } });
+      const Card = h.load('src/components/VerseCard.js').default;
+      const text = long ? 'Texto completo com palavras destacadas. '.repeat(25) + 'FINAL.' : 'Texto curto.';
+      const treeForCard = () => Card({ reference: 'Salmos 119:105',
+        tokens: [{ id: 'text', text, isTarget: false }], foundWordSet: new Set(), isComplete: false });
+      let tree = h.mount(treeForCard);
+      const limit = tree.props.style[1].maxHeight;
+      assert.ok(limit <= height * 0.38);
+      assert.equal(find(tree, 'Pressable'), null, 'hint must not occupy the verse card');
+      assert.equal(find(tree, 'Text').style.fontSize, 16);
+      const scroll = find(tree, 'ScrollView');
+      assert.equal(scroll.showsVerticalScrollIndicator, true);
+      assert.equal(scroll.persistentScrollbar, true);
+      const contentHeight = long ? 1200 : 34;
+      scroll.onContentSizeChange(320, contentHeight);
+      scroll.onLayout({ nativeEvent: { layout: { height: Math.min(contentHeight, scroll.style[1].maxHeight) } } });
+      tree = h.flush();
+      assert.equal(JSON.stringify(tree).includes('Deslize para ler mais'), long);
+      assert.ok(JSON.stringify(tree).includes(long ? 'FINAL.' : 'Texto curto.'));
+      if (long) {
+        const viewport = find(tree, 'ScrollView').style[1].maxHeight;
+        assert.ok(viewport > 0 && viewport < contentHeight);
+        find(tree, 'ScrollView').onLayout({ nativeEvent: { layout: { height: viewport } } });
+        find(tree, 'ScrollView').onScroll({ nativeEvent: { contentOffset: { y: contentHeight - viewport } } });
+        tree = h.flush();
+        assert.ok(JSON.stringify(tree).includes('Deslize para reler'));
+      }
+      h.unmount();
+    }
+  }
+});
+
+test('hint moves to the right of the settings button and card height adapts to the viewport', () => {
+  for (const height of [568, 700, 844]) {
+    const h = harness({ dimensions: { width: 360, height } });
+    const Screen = h.load('src/screens/VerseHuntScreen.js').default;
+    let tree = h.mount(() => Screen({ modeId: 'dificil', isTutorial: false, tutorialRound: 5 }));
+    const gear = find(tree, 'TouchableOpacity', (props) => props.accessibilityLabel === 'Configura\u00e7\u00f5es');
+    const hint = find(tree, 'TouchableOpacity', (props) => props.accessibilityLabel === 'Dica do vers\u00edculo');
+    assert.ok(gear && hint);
+    assert.equal(hint.disabled, false);
+    assert.equal(hint.style, gear.style);
+    const card = find(tree, 'VerseCard');
+    assert.ok(card.maxHeight >= 128 && card.maxHeight <= 320);
+    assert.equal(card.onHint, undefined);
+    hint.onPress(); tree = h.flush();
+    assert.ok(find(tree, 'WordSearchGrid').hintCell, 'header hint still reveals the target cell');
+    h.unmount();
+  }
+});
+
+test('all difficulty grids use the Easy font size and weight', () => {
+  for (const maxHeight of [260, 400]) {
+    let easyFont;
+    for (const [rows, cols, largeLetters] of [[6, 5, false], [8, 6, true], [9, 7, true]]) {
+      const grid = Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_, col) => ({ row, col, letter: 'W' })));
+      const h = harness(), Grid = h.load('src/components/WordSearchGrid.js').default;
+      const tree = h.mount(() => Grid({ grid, largeLetters, maxHeight }));
+      const letter = find(tree, 'Text');
+      easyFont ??= letter.style[1].fontSize;
+      assert.equal(letter.style[1].fontSize, easyFont);
+      assert.equal(letter.style[0].fontWeight, '700');
+      const frame = tree.props.children.find((child) => child?.props?.onResponderGrant);
+      const cell = frame.props.children[1][0].props.children[0];
+      assert.ok(easyFont < cell.props.style[1].width);
+      h.unmount();
+    }
+  }
 });

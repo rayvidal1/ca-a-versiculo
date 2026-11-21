@@ -45,9 +45,13 @@ export function useVerseHuntGame(verse, options = {}, { onComplete } = {}) {
   const optionsKey = getOptionsKey(options);
 
   const [setup, setSetup] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [settledRequestKey, setSettledRequestKey] = useState(null);
+  const requestKey = JSON.stringify([verse.id, verse.reference, verse.text, optionsKey, retryKey]);
+  // Effects run after rendering: never expose the previous round while a new request is pending.
+  const isLoading = loading || settledRequestKey !== requestKey;
 
   const [selectedCells, setSelectedCells] = useState([]);
   const [selectionInvalid, setSelectionInvalid] = useState(false);
@@ -66,6 +70,7 @@ export function useVerseHuntGame(verse, options = {}, { onComplete } = {}) {
     return map;
   }, {});
   const isComplete =
+    !isLoading &&
     setup != null &&
     foundPlacements.length === setup.gridState.placements.length &&
     setup.gridState.placements.length > 0;
@@ -97,11 +102,13 @@ export function useVerseHuntGame(verse, options = {}, { onComplete } = {}) {
         const gameState = createGameState(verse, options);
         if (!cancelled) {
           setSetup(gameState);
+          setSettledRequestKey(requestKey);
           setIsLoading(false);
         }
       } catch (err) {
         if (!cancelled) {
           setError(err);
+          setSettledRequestKey(requestKey);
           setIsLoading(false);
         }
       }
