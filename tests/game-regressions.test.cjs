@@ -10,7 +10,7 @@ const verses = require('../src/data/verses.json');
 const sources = new Map();
 
 // Execute the real modules and hooks; native UI/audio/storage are replaced in memory.
-function harness({ verseData = verses, dimensions = { width: 390, height: 844 } } = {}) {
+function harness({ verseData = verses, dimensions = { width: 390, height: 844 }, storage, realPersistence = false } = {}) {
   const slots = [], effects = [], timers = [], cache = new Map();
   let cursor = 0, dirty = false, renderFn, output;
   const stats = { victories: 0, successes: 0, haptics: 0, versePicks: 0, stateUpdates: 0, animations: [] };
@@ -42,6 +42,7 @@ function harness({ verseData = verses, dimensions = { width: 390, height: 844 } 
   };
   const animation = () => ({ start() {}, stop() {} });
   const native = {
+    BackHandler: { addEventListener: (_, fn) => { stats.back = fn; return { remove() {} }; } },
     Platform: { OS: 'android' }, Vibration: { vibrate: () => stats.haptics++ },
     View: 'View', Text: 'Text', Pressable: 'Pressable', TouchableOpacity: 'TouchableOpacity', ScrollView: 'ScrollView', SafeAreaView: 'SafeAreaView',
     Animated: {
@@ -80,7 +81,10 @@ function harness({ verseData = verses, dimensions = { width: 390, height: 844 } 
       if (name === 'expo-splash-screen') return { preventAutoHideAsync: async () => {}, hideAsync: async () => {} };
       if (name === 'expo-status-bar') return { StatusBar: 'StatusBar' };
       if (name.includes('useBackgroundMusic')) return { useBackgroundMusic: () => {} };
-      if (name.includes('useVersesPlayed')) return { useVersesPlayed: () => [6, () => {}] };
+      if (!realPersistence && name.includes('useVersesPlayed')) return { useVersesPlayed: () => [6, () => {}, true] };
+      if (!realPersistence && name.includes('useGameMode')) return { useGameMode: () => { const [mode, setMode] = react.useState('facil'); return [mode, setMode, true]; } };
+      if (name === 'expo-secure-store') return storage;
+      if (storage && name === '@react-native-async-storage/async-storage') return storage;
       if (name.includes('/screens/')) return { __esModule: true, default: path.basename(name, '.js') };
       if (name === '@react-native-async-storage/async-storage') return {
         getItem: async () => null, setItem: async () => {},
@@ -535,4 +539,81 @@ test('all difficulty grids use the Easy font size and weight', () => {
       h.unmount();
     }
   }
+});
+
+
+test('settings keeps the game mounted and Android Back returns without exiting', () => {
+  const h = harness();
+  const App = h.load('App.js').default;
+  let tree = h.mount(() => App());
+  find(tree, 'IntroSplashScreen').onFinish(); tree = h.flush();
+  find(tree, 'VerseHuntScreen').onOpenSettings(); tree = h.flush();
+  assert.ok(find(tree, 'VerseHuntScreen'));
+  assert.ok(find(tree, 'View', (p) => p.style?.some?.((s) => s?.display === 'none')));
+  assert.equal(h.stats.back(), true); tree = h.flush();
+  assert.equal(find(tree, 'SettingsScreen'), null);
+  assert.ok(find(tree, 'VerseHuntScreen'));
+  assert.equal(h.stats.back(), true);
+});
+
+test('changing difficulty preserves the current verse, grid and found words', () => {
+  const h = harness();
+  const Screen = h.load('src/screens/VerseHuntScreen.js').default;
+  let modeId = 'facil';
+  h.mount(() => Screen({ modeId, isTutorial: false, tutorialRound: 6 }));
+  const picks = h.stats.versePicks;
+  modeId = 'dificil'; h.flush();
+  assert.equal(h.stats.versePicks, picks);
+});
+
+test('counter waits for hydration and serializes rapid writes', async () => {
+  let resolveRead;
+  const writes = [];
+  const h = harness({ realPersistence: true, storage: {
+    getItemAsync: () => new Promise((resolve) => { resolveRead = resolve; }),
+    setItemAsync: async (_, value) => { writes.push(value); },
+  } });
+  const { useVersesPlayed } = h.load('src/hooks/useVersesPlayed.js');
+  let state = h.mount(() => useVersesPlayed());
+  const first = state[1](), second = state[1]();
+  resolveRead('12');
+  await Promise.all([first, second]); state = h.flush();
+  assert.equal(state[0], 14); assert.equal(state[2], true);
+  assert.deepEqual(writes, ['13', '14']);
+});
+
+test('mode restores on remount and late reads cannot override a selection', async () => {
+  let saved = 'medio', resolveRead;
+  const storage = { getItem: async () => saved, setItem: async (_, value) => { saved = value; } };
+  const h = harness({ realPersistence: true, storage });
+  const { useGameMode } = h.load('src/hooks/useGameMode.js');
+  h.mount(() => useGameMode()); await new Promise(setImmediate);
+  let state = h.flush(); assert.equal(state[0], 'medio');
+  state[1]('dificil'); await new Promise(setImmediate);
+  const next = harness({ realPersistence: true, storage });
+  const hook = next.load('src/hooks/useGameMode.js').useGameMode;
+  next.mount(() => hook()); await new Promise(setImmediate);
+  assert.equal(next.flush()[0], 'dificil');
+  const late = harness({ realPersistence: true, storage: {
+    ...storage, getItem: () => new Promise((resolve) => { resolveRead = resolve; }),
+  } });
+  const lateHook = late.load('src/hooks/useGameMode.js').useGameMode;
+  late.mount(() => lateHook())[1]('facil'); resolveRead('dificil');
+  await new Promise(setImmediate); assert.equal(late.flush()[0], 'facil');
+});
+
+
+test('counter rejects invalid saved values and does not overwrite after read failures', async () => {
+  let fail = true;
+  const writes = [];
+  const h = harness({ realPersistence: true, storage: {
+    getItemAsync: async () => { if (fail) throw Error('unavailable'); return 'invalid'; },
+    setItemAsync: async (_, value) => { writes.push(value); },
+  } });
+  const hook = h.load('src/hooks/useVersesPlayed.js').useVersesPlayed;
+  h.mount(() => hook()); await new Promise(setImmediate);
+  let state = h.flush(); assert.equal(state[2], true);
+  await state[1](); assert.deepEqual(writes, []);
+  fail = false; await state[1](); state = h.flush();
+  assert.equal(state[0], 1); assert.deepEqual(writes, ['1']);
 });

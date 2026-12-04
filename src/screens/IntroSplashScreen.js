@@ -1,166 +1,107 @@
-import { memo, useEffect, useRef } from 'react';
-import {
-  Animated,
-  Easing,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+﻿import { memo, useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-const JESUS = require('../assets/intro/jesus.png');
-const SHEEP = require('../assets/intro/sheep.png');
-
-const INTRO_DURATION = 3000;
-const STAGE_WIDTH = 260;
-const STAGE_HEIGHT = 220;
+const GRID = ['HEKUN', 'BZAYR', 'JESUS', 'TMNCO', 'LLOJQ'];
+const SIZE = 250;
+const CELL = SIZE / 5;
 
 function IntroSplashScreen({ onFinish }) {
   const { width, height } = useWindowDimensions();
   const onFinishRef = useRef(onFinish);
-  const finishedRef = useRef(false);
-
-  const jesusOpacity = useRef(new Animated.Value(0)).current;
-  const jesusScale = useRef(new Animated.Value(0.96)).current;
-  const sheepOpacity = useRef(new Animated.Value(0)).current;
-  const sheepTranslateX = useRef(new Animated.Value(-150)).current;
-  const sheepScale = useRef(new Animated.Value(0.95)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const selection = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     onFinishRef.current = onFinish;
   }, [onFinish]);
 
   useEffect(() => {
-    const startX = -Math.min(Math.max(width, 320) * 0.42, 170);
-
-    jesusOpacity.setValue(0);
-    jesusScale.setValue(0.96);
-    sheepOpacity.setValue(0);
-    sheepTranslateX.setValue(startX);
-    sheepScale.setValue(0.95);
-    finishedRef.current = false;
-
+    let active = true;
+    let finished = false;
     const finish = () => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
+      if (!active || finished) return;
+      finished = true;
       onFinishRef.current?.();
     };
-
+    opacity.setValue(0);
+    selection.setValue(0);
+    scale.setValue(1);
     const animation = Animated.sequence([
-      Animated.parallel([
-        Animated.timing(jesusOpacity, {
-          toValue: 1,
-          duration: 650,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(jesusScale, {
-          toValue: 1,
-          duration: 650,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.delay(50),
-      Animated.parallel([
-        Animated.timing(sheepOpacity, {
-          toValue: 1,
-          duration: 160,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheepTranslateX, {
-          toValue: -28,
-          duration: 1100,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheepScale, {
-          toValue: 1,
-          duration: 1100,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(jesusScale, {
-            toValue: 1.04,
-            duration: 260,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.timing(jesusScale, {
-            toValue: 1,
-            duration: 340,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-        ]),
-        Animated.timing(sheepScale, {
-          toValue: 0.9,
-          duration: 500,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.delay(600),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(selection, {
+        toValue: SIZE,
+        duration: 750,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: false,
+      }),
+      Animated.timing(scale, {
+        toValue: 1.035,
+        duration: 150,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(scale, {
+        toValue: 1,
+        duration: 150,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }),
     ]);
-
-    const timer = setTimeout(finish, INTRO_DURATION);
-    animation.start(({ finished }) => {
-      if (finished) finish();
+    // Cap the intro without adding a minimum loading delay.
+    const timer = setTimeout(finish, 1800);
+    animation.start(({ finished: completed }) => {
+      if (completed) {
+        clearTimeout(timer);
+        finish();
+      }
     });
-
     return () => {
+      active = false;
       clearTimeout(timer);
       animation.stop();
     };
-  }, [
-    jesusOpacity,
-    jesusScale,
-    sheepOpacity,
-    sheepScale,
-    sheepTranslateX,
-    width,
-  ]);
+  }, [opacity, scale, selection]);
 
-  const stageScale = Math.min(width / 320, height / 620, 1);
+  const fit = Math.min((width - 48) / SIZE, (height - 48) / SIZE, 1);
 
   return (
     <View style={styles.container}>
       <Animated.View
         pointerEvents="none"
-        style={[
-          styles.stage,
-          {
-            transform: [{ scale: stageScale }],
-          },
-        ]}
+        accessible
+        accessibilityLabel="Caça-Palavra Bíblico: JESUS"
+        style={[styles.stage, { opacity, transform: [{ scale: Animated.multiply(scale, fit) }] }]}
       >
-        <Animated.Image
-          source={JESUS}
-          fadeDuration={0}
-          resizeMode="contain"
-          style={[
-            styles.jesus,
-            {
-              opacity: jesusOpacity,
-              transform: [{ scale: jesusScale }],
-            },
-          ]}
-        />
-        <Animated.Image
-          source={SHEEP}
-          fadeDuration={0}
-          resizeMode="contain"
-          style={[
-            styles.sheep,
-            {
-              opacity: sheepOpacity,
-              transform: [{ translateX: sheepTranslateX }, { scale: sheepScale }],
-            },
-          ]}
-        />
+        <View style={styles.grid}>
+          {GRID.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.row}>
+              {row.split('').map((letter, columnIndex) => (
+                <View key={columnIndex} style={styles.cell}>
+                  <Text style={styles.letter}>{letter}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+        <Animated.View style={[styles.selection, { width: selection }]}>
+          <View style={styles.selectedRow}>
+            {GRID[2].split('').map((letter, index) => (
+              <View key={index} style={styles.selectedCell}>
+                <Text style={[styles.letter, styles.selectedLetter]}>{letter}</Text>
+              </View>
+            ))}
+          </View>
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -173,24 +114,30 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF8EA',
+    backgroundColor: '#FFFFFF',
   },
-  stage: {
-    width: STAGE_WIDTH,
-    height: STAGE_HEIGHT,
+  stage: { width: SIZE, height: SIZE },
+  grid: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: '#A5A5A5' },
+  row: { flexDirection: 'row', height: CELL },
+  cell: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#A5A5A5',
   },
-  jesus: {
+  letter: { fontSize: 29, fontWeight: '800', color: '#242424' },
+  selection: {
     position: 'absolute',
-    top: 30,
-    left: 94,
-    width: 78,
-    height: 104,
+    left: 0,
+    top: CELL * 2,
+    height: CELL,
+    borderRadius: CELL / 2,
+    overflow: 'hidden',
+    backgroundColor: '#ED292D',
   },
-  sheep: {
-    position: 'absolute',
-    top: 133,
-    left: 110,
-    width: 58,
-    height: 46,
-  },
+  selectedRow: { width: SIZE, height: CELL, flexDirection: 'row' },
+  selectedCell: { width: CELL, alignItems: 'center', justifyContent: 'center' },
+  selectedLetter: { color: '#FFFFFF' },
 });

@@ -59,22 +59,9 @@ export default function VerseHuntScreen({ modeId, isTutorial, tutorialRound, onO
   }));
   const activeGameOptions = round.options;
   const largeGridLetters = !isTutorial && (modeId === 'medio' || modeId === 'dificil');
-  const hasModeInitializedRef = useRef(false);
   const [currentVerse, setCurrentVerse] = useState(() =>
     getInitialVerse(isTutorial ? getTutorialOptions(tutorialRound) : getVerseHuntModeConfig(modeId).gameOptions)
   );
-  useEffect(() => {
-    if (!hasModeInitializedRef.current) {
-      hasModeInitializedRef.current = true;
-      return;
-    }
-
-    setRound({ options: selectedMode.gameOptions, isFirst: false });
-    setCurrentVerse((current) =>
-      getRandomVerse(current?.id, selectedMode.gameOptions)
-    );
-  }, [selectedMode.id, selectedMode.gameOptions]);
-
   const completionAnim = useRef(new Animated.Value(0)).current;
   const overlayFadeAnim = useRef(new Animated.Value(0)).current;
   const boardAnim = useRef(new Animated.Value(0)).current;
