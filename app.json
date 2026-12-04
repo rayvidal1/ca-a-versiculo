@@ -7,7 +7,7 @@
     "icon": "./src/assets/app-icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./src/assets/splash.png",
+      "image": "./src/assets/splash-transparent.png",
       "resizeMode": "cover",
       "backgroundColor": "#FFFFFF"
     },
@@ -27,7 +27,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./src/assets/splash.png",
+          "image": "./src/assets/splash-transparent.png",
           "imageWidth": 320,
           "resizeMode": "cover",
           "backgroundColor": "#FFFFFF"

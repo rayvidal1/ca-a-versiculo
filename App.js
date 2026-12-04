@@ -16,6 +16,7 @@ import SettingsScreen from './src/screens/SettingsScreen.js';
 import VerseHuntScreen from './src/screens/VerseHuntScreen.js';
 import { palette } from './src/theme/palette.js';
 
+ExpoSplashScreen.setOptions({ fade: false, duration: 0 });
 ExpoSplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
   const [selectedModeId, setSelectedModeId, modeReady] = useGameMode();
   const [versesCount, incrementVersesCount, countReady] = useVersesPlayed();
   const [introFinished, setIntroFinished] = useState(false);
+  const [introReady, setIntroReady] = useState(false);
   useEffect(() => {
     if (introFinished && modeReady && countReady) setScreen('game');
   }, [introFinished, modeReady, countReady]);
@@ -40,20 +42,21 @@ export default function App() {
     () => getVerseHuntModeConfig(selectedModeId),
     [selectedModeId]
   );
-  const handleRootLayout = useCallback(() => {
+  const handleIntroLayout = useCallback(() => {
     if (nativeSplashHiddenRef.current) return;
     nativeSplashHiddenRef.current = true;
-    ExpoSplashScreen.hideAsync().catch(() => {});
+    ExpoSplashScreen.hide();
+    setIntroReady(true);
   }, []);
   const handleIntroFinish = useCallback(() => {
     setIntroFinished(true);
   }, []);
 
   return (
-    <SafeAreaView style={styles.safeArea} onLayout={handleRootLayout}>
+    <SafeAreaView style={[styles.safeArea, screen === 'splash' && styles.splash]}>
       <StatusBar style={screen === 'splash' ? 'dark' : 'light'} />
       {screen === 'splash' ? (
-        <IntroSplashScreen onFinish={handleIntroFinish} />
+        <IntroSplashScreen ready={introReady} onLayout={handleIntroLayout} onFinish={handleIntroFinish} />
       ) : (
         <>
           <View style={[styles.game, screen === 'settings' && styles.hidden]}>
@@ -80,6 +83,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  splash: { backgroundColor: '#FFFFFF' },
   game: { flex: 1 },
   hidden: { display: 'none' },
   safeArea: {

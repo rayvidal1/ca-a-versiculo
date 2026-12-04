@@ -5,7 +5,7 @@ const GRID = ['HEKUN', 'BZAYR', 'JESUS', 'TMNCO', 'LLOJQ'];
 const SIZE = 250;
 const CELL = SIZE / 5;
 
-function IntroSplashScreen({ onFinish }) {
+function IntroSplashScreen({ onFinish, ready = true, onLayout }) {
   const { width, height } = useWindowDimensions();
   const onFinishRef = useRef(onFinish);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -17,6 +17,7 @@ function IntroSplashScreen({ onFinish }) {
   }, [onFinish]);
 
   useEffect(() => {
+    if (!ready) return;
     let active = true;
     let finished = false;
     const finish = () => {
@@ -70,12 +71,12 @@ function IntroSplashScreen({ onFinish }) {
       clearTimeout(timer);
       animation.stop();
     };
-  }, [opacity, scale, selection]);
+  }, [ready, opacity, scale, selection]);
 
   const fit = Math.min((width - 48) / SIZE, (height - 48) / SIZE, 1);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onLayout}>
       <Animated.View
         pointerEvents="none"
         accessible
