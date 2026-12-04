@@ -2,7 +2,7 @@
   "expo": {
     "name": "caça palavra",
     "slug": "biblu-caca-versiculo",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./src/assets/app-icon.png",
     "userInterfaceStyle": "light",
@@ -16,6 +16,7 @@
     ],
     "android": {
       "package": "com.rayvidal.biblucacaversiculo",
+      "versionCode": 2,
       "icon": "./src/assets/app-icon.png",
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/adaptive-icon.png",
